@@ -123,3 +123,62 @@ def test_short_strokes_are_not_table_rules():
     cv2.line(ink, (80, 137), (100, 137), 255, 3)
     _, _, cleaned = pipeline.layout(ink)
     assert np.array_equal(cleaned, ink)
+
+
+def test_merged_grid_stores_each_value_once(client):
+    image = client.get("/samples/rotation.png")
+    result = client.post(
+        "/analyze?ocr=0", data=image.data, content_type="image/png"
+    ).json
+    (table,) = result["tables"]
+    assert (table["rows"], table["cols"]) == (7, 4)
+    assert len(table["cells"]) == 17
+    assert [
+        (c["row"], c["col"], c["rowspan"], c["colspan"])
+        for c in table["cells"]
+        if c["rowspan"] * c["colspan"] > 1
+    ] == [
+        (0, 0, 1, 4),
+        (1, 0, 1, 2),
+        (1, 2, 1, 2),
+        (3, 0, 2, 1),
+        (4, 2, 2, 2),
+        (6, 0, 1, 3),
+    ]
+    slots = [
+        (i, j)
+        for c in table["cells"]
+        for i in range(c["row"], c["row"] + c["rowspan"])
+        for j in range(c["col"], c["col"] + c["colspan"])
+    ]
+    assert sorted(slots) == [(i, j) for i in range(7) for j in range(4)]
+
+
+@pytest.mark.parametrize("remaining", [1, 2])
+def test_reject_ambiguous_merges(remaining):
+    # One or two intact internal segments leave a divided rectangle or an L.
+    ink = np.zeros((240, 240), np.uint8)
+    ink[120, 120:] = 255
+    if remaining == 2:
+        ink[120:, 120] = 255
+    cells = pipeline.logical_cells([10, 120, 230], [10, 120, 230], ink, True)
+    assert len(cells) == 4
+    assert all(c["rowspan"] == c["colspan"] == 1 for c in cells)
+
+
+def test_partial_break_in_divider_preserves_empty_cells():
+    image = two_grids()
+    image[98:118, 300:320] = 255
+    table = pipeline.analyze(image, ocr=False)[1]["tables"][0]
+    assert len(table["cells"]) == 6
+
+
+def test_structural_metric_requires_correct_span():
+    from evaluate_spans import measure
+
+    cell = dict(row=0, col=0, rowspan=1, colspan=2, box=[10, 10, 200, 50], text="Title")
+    wrong = dict(cell, colspan=1)
+    result = dict(tables=[dict(cells=[wrong])], transform=np.eye(2, 3))
+    metrics = measure(result, [cell], np.eye(2, 3))
+    assert metrics["matched"] == metrics["exact"] == 1
+    assert metrics["merged_matched"] == 0 and not metrics["perfect"]

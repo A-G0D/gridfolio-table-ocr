@@ -27,6 +27,7 @@ for (const icon of document.querySelectorAll("[data-icon]")) {
 
 const names = {
   stock: "stock-count.png",
+  rotation: "shift-schedule.png",
   dispatch: "dispatch-record.png",
   report: "workshop-notes.png",
 };
@@ -46,10 +47,26 @@ const changed = (c) => c.text !== c.raw || c.reviewed;
 const column = (n) =>
   (n >= 26 ? column(Math.floor(n / 26) - 1) : "") +
   String.fromCharCode(65 + (n % 26));
-const address = (c) =>
-  c.row === undefined
-    ? "Region " + (sheet.items.indexOf(c) + 1)
-    : "Cell " + column(c.col) + (c.row + 1);
+function address(c) {
+  if (c.row === undefined) return "Region " + (sheet.items.indexOf(c) + 1);
+  const start = "Cell " + column(c.col) + (c.row + 1);
+  return c.rowspan * c.colspan === 1
+    ? start
+    : start + ":" + column(c.col + c.colspan - 1) + (c.row + c.rowspan);
+}
+
+// Map each grid coordinate to its logical owner. Navigation can enter a
+// merged cell through any of its edges, but CSV writes its value only once.
+function slots(s) {
+  const matrix = Array.from({ length: s.rows }, () => Array(s.cols));
+  s.items.forEach((c, i) => {
+    const row = c.row ?? i,
+      col = c.col ?? 0;
+    for (let r = row; r < row + (c.rowspan ?? 1); r++)
+      for (let j = col; j < col + (c.colspan ?? 1); j++) matrix[r][j] = c;
+  });
+  return matrix;
+}
 
 function notice(msg) {
   $("notice").textContent = msg;
@@ -135,9 +152,15 @@ async function load(next) {
       label: "Table " + (i + 1),
       items: t.cells,
       cols: t.cols,
+      rows: t.rows,
     }));
     if (scan.regions.length)
-      sheets.push({ label: "Text regions", items: scan.regions, cols: 1 });
+      sheets.push({
+        label: "Text regions",
+        items: scan.regions,
+        cols: 1,
+        rows: scan.regions.length,
+      });
     for (const c of items()) Object.assign(c, { raw: c.text, reviewed: false });
     edits = [];
     sheet = active = null;
@@ -292,34 +315,43 @@ function choose(s, c = s.items.find(flagged) || s.items[0]) {
       head.append(th);
     }
     const body = table.createTBody();
+    const matrix = slots(s);
+    const rows = matrix.map((_, i) => {
+      const row = body.insertRow(),
+        th = document.createElement("th");
+      th.textContent = i + 1;
+      row.append(th);
+      return row;
+    });
     s.items.forEach((item, i) => {
-      if (!(i % s.cols)) {
-        const th = document.createElement("th");
-        th.textContent = i / s.cols + 1;
-        body.insertRow().append(th);
-      }
-      const btn = document.createElement("button");
+      const row = item.row ?? i,
+        col = item.col ?? 0;
+      const td = rows[row].insertCell(),
+        btn = document.createElement("button");
+      td.rowSpan = item.rowspan ?? 1;
+      td.colSpan = item.colspan ?? 1;
+      td.style.setProperty("--rows", td.rowSpan);
       btn.onclick = () => choose(s, item);
       btn.ondblclick = () => $("edit").select();
       btn.onkeydown = (event) => {
-        const step = {
-          ArrowLeft: -1,
-          ArrowRight: 1,
-          ArrowUp: -s.cols,
-          ArrowDown: s.cols,
+        const next = {
+          ArrowLeft: matrix[row][col - 1],
+          ArrowRight: matrix[row][col + td.colSpan],
+          ArrowUp: matrix[row - 1]?.[col],
+          ArrowDown: matrix[row + td.rowSpan]?.[col],
         }[event.key];
         if (event.key === "Enter") {
           event.preventDefault();
           choose(s, item);
           $("edit").select();
         }
-        if (step && s.items[i + step]) {
+        if (next) {
           event.preventDefault();
-          choose(s, s.items[i + step]);
+          choose(s, next);
           document.querySelector("td .selected").focus();
         }
       };
-      body.lastElementChild.insertCell().append(btn);
+      td.append(btn);
     });
   }
   active = c;
@@ -423,11 +455,11 @@ $("json").onclick = () =>
 $("csv").onclick = () => {
   const rows = [];
   // Neutralize spreadsheet formula prefixes. JSON retains exact values.
-  for (let i = 0; i < sheet.items.length; i += sheet.cols) {
+  slots(sheet).forEach((row, r) => {
     rows.push(
-      sheet.items
-        .slice(i, i + sheet.cols)
-        .map((c) => {
+      row
+        .map((c, j) => {
+          if (c.row !== undefined && (c.row !== r || c.col !== j)) return '""';
           const safe = /^[\s\u0000-\u001f]*[=+@-]|^[\t\r\n]/u.test(c.text)
             ? "'" + c.text
             : c.text;
@@ -435,7 +467,7 @@ $("csv").onclick = () => {
         })
         .join(","),
     );
-  }
+  });
   download(
     new Blob([rows.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" }),
     sheet.label.replace(" ", "-") + ".csv",

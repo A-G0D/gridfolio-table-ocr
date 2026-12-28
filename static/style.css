@@ -436,6 +436,12 @@ td button {
   position: relative;
   height: clamp(36px, 4.4vh, 47px);
 }
+td[rowspan]:not([rowspan="1"]) button {
+  height: calc(var(--rows) * clamp(36px, 4.4vh, 47px));
+}
+td[colspan]:not([colspan="1"]) button {
+  justify-content: center;
+}
 td button.flag {
   background: var(--wash);
 }

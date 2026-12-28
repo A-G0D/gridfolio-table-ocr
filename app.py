@@ -11,6 +11,7 @@ from PIL import Image, ImageOps
 
 from pipeline import analyze
 from samples import SAMPLES, form
+from schedules import schedule
 
 app = Flask(__name__, static_url_path="/static")
 app.config.update(
@@ -61,13 +62,16 @@ def png(gray):
 
 @app.get("/samples/<name>.png")
 def sample(name):
-    if name not in SAMPLES:
+    if name not in SAMPLES and name != "rotation":
         return jsonify(error="Unknown sample."), 404
     try:
-        page, _, _ = form(*SAMPLES[name], report=name == "report")
+        if name == "rotation":
+            page, _, _ = schedule(44, "workshop", True, -3.7, 0)
+        else:
+            page, _, _ = form(*SAMPLES[name], report=name == "report")
     except OSError:
         return jsonify(
-            error="Install DejaVu Sans and DejaVu Sans Bold for samples."
+            error="Install DejaVu Sans, Sans Bold and Sans Mono for samples."
         ), 503
     return Response(png(page), mimetype="image/png")
 

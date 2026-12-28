@@ -36,7 +36,7 @@ def iou(a, b):
     return overlap / (cv2.contourArea(a) + cv2.contourArea(b) - overlap)
 
 
-def score(labels, warp, result):
+def matches(labels, warp, result):
     cells = [cell for table in result["tables"] for cell in table["cells"]]
     transform = np.array(result["transform"]) @ np.vstack([warp, [0, 0, 1]])
     truth = [cv2.transform(corners(box)[None], transform)[0] for box, _ in labels]
@@ -48,8 +48,14 @@ def score(labels, warp, result):
     matched, used = {}, set()
     for overlap, i, j in sorted(pairs, reverse=True):
         if overlap >= 0.8 and i not in matched and j not in used:
-            matched[i] = cells[j]["text"]
+            matched[i] = cells[j]
             used.add(j)
+    return cells, matched
+
+
+def score(labels, warp, result):
+    cells, paired = matches(labels, warp, result)
+    matched = {i: cell["text"] for i, cell in paired.items()}
     return dict(
         truth=len(labels),
         predicted=len(cells),
@@ -77,13 +83,13 @@ def aggregate(rows):
     )
 
 
-def benchmark():
+def environment():
     engine = subprocess.check_output(
         ["tesseract", "--version"], text=True
     ).splitlines()[0]
     listing = subprocess.check_output(["tesseract", "--list-langs"], text=True)
     model = Path(listing.split('"')[1]) / "eng.traineddata" if '"' in listing else None
-    metadata = dict(
+    return dict(
         tesseract=engine,
         opencv=cv2.__version__,
         pillow=PIL.__version__,
@@ -92,6 +98,10 @@ def benchmark():
         if model and model.is_file()
         else None,
     )
+
+
+def benchmark():
+    metadata = environment()
     runs = []
     for seed in SEEDS:
         for angle in ANGLES:

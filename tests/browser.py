@@ -67,6 +67,34 @@ def run(page, directory):
     find("#undo").click()
     expect(find("#edit")).to_have_value("Material")
     find("#samples").click()
+    find('[data-key="rotation"]').click()
+    expect(find("#filename")).to_have_text("shift-schedule.png", timeout=30000)
+    expect(find("td")).to_have_count(17)
+    expect(find("tbody tr")).to_have_count(7)
+    header = find('td[colspan="4"] button')
+    expect(header).to_have_text("Workshop rotation")
+    header.click()
+    expect(find("#address")).to_have_text("Cell A1:D1")
+    header.press("ArrowDown")
+    expect(find("#address")).to_have_text("Cell A2:B2")
+    find("td .selected").press("ArrowRight")
+    expect(find("#address")).to_have_text("Cell C2:D2")
+    combined = find('td[rowspan="2"][colspan="2"] button')
+    combined.click()
+    expect(find("#address")).to_have_text("Cell C5:D6")
+    find("#edit").fill("Repair")
+    with download("csv").open() as f:
+        schedule = list(csv.reader(f))
+    assert len(schedule) == 7 and all(len(row) == 4 for row in schedule)
+    assert schedule[0] == ["Workshop rotation", "", "", ""]
+    assert schedule[4][2:] == ["Repair", ""] and schedule[5][2:] == ["", ""]
+    table = json.loads(download("json").read_text())["tables"][0]
+    (edited,) = [c for c in table["cells"] if c["text"] == "Repair"]
+    assert (
+        edited["rowspan"] == edited["colspan"] == 2 and edited["raw"] == "Maintenance"
+    )
+    find("#undo").click()
+    find("#samples").click()
     find('[data-key="report"]').click()
     expect(find("#filename")).to_have_text("workshop-notes.png", timeout=30000)
     expect(find("#sheet")).to_have_value("0")
