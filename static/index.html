@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gridfolio · Document workbench</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="brand">
+          <svg
+            width="33"
+            height="33"
+            viewBox="0 0 32 32"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <rect width="32" height="32" rx="8" fill="#12675a" />
+            <path fill="#fff" d="M7 7h18v5H7zM7 14h7v11H7zM16 14h9v4h-9z" />
+            <path fill="#9fe1bc" d="M16 20h9v5h-9z" /></svg
+          >Gridfolio
+        </div>
+        <span class="subtitle">Document workbench</span>
+        <div class="spacer"></div>
+        <span class="local"><i data-icon="cpu"></i>Local processing</span>
+        <button id="open"><i data-icon="upload"></i>Open image</button>
+        <div class="menu">
+          <button class="primary" id="export" aria-expanded="false" disabled>
+            <i data-icon="download"></i>Export<i data-icon="down"></i>
+          </button>
+          <div class="popover" id="downloads" hidden>
+            <button id="csv">Current sheet <small>CSV</small></button>
+            <button id="json">All data &amp; edits <small>JSON</small></button>
+            <button id="png">Annotated page <small>PNG</small></button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="docbar">
+        <div class="fileicon"><i data-icon="file"></i></div>
+        <h1 id="filename">Stock count</h1>
+        <div class="menu">
+          <button class="plain" id="samples" aria-expanded="false">
+            Samples<i data-icon="down"></i>
+          </button>
+          <div class="popover" id="exampleList" hidden>
+            <button data-key="stock">Stock count <small>+3°</small></button>
+            <button data-key="dispatch">
+              Dispatch record <small>−6°</small>
+            </button>
+            <button data-key="report">
+              Workshop notes <small>Text only</small>
+            </button>
+          </div>
+        </div>
+        <div class="spacer"></div>
+        <div class="settings">
+          <label><input id="deskew" type="checkbox" checked />Deskew</label>
+          <label><input id="ocr" type="checkbox" checked />English OCR</label>
+          <button id="rerun" disabled>
+            <i data-icon="refresh"></i>Reprocess
+          </button>
+        </div>
+      </div>
+      <div id="notice" role="alert" hidden></div>
+      <div id="work">
+        <section id="viewer">
+          <div class="bar">
+            <div class="segments">
+              <button id="original">Original</button
+              ><button id="aligned" class="active">Aligned</button>
+            </div>
+            <div class="spacer"></div>
+            <button
+              id="overlay"
+              aria-pressed="true"
+              class="plain"
+              title="Show or hide detected regions"
+            >
+              <i data-icon="layers"></i><span>Overlays</span>
+            </button>
+            <div class="zoom">
+              <button class="plain" aria-label="Zoom out" id="out">
+                <i data-icon="minus"></i>
+              </button>
+              <button class="plain" title="Fit page" id="fit">Fit</button>
+              <button class="plain" aria-label="Zoom in" id="in">
+                <i data-icon="plus"></i>
+              </button>
+            </div>
+          </div>
+          <div id="stage">
+            <div id="paper">
+              <img alt="Document under review" id="page" draggable="false" />
+              <svg
+                id="marks"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              ></svg>
+            </div>
+          </div>
+          <div class="foot">
+            <span id="dimensions"></span>
+            <div class="spacer"></div>
+            <i data-icon="angle"></i><span id="correction"></span>
+          </div>
+        </section>
+        <section id="results">
+          <div class="bar">
+            <h2>Extracted data</h2>
+            <div class="spacer"></div>
+            <span id="engine"></span>
+          </div>
+          <div id="review">
+            <div class="actions">
+              <select
+                id="sheet"
+                aria-label="Choose a table or text regions"
+              ></select>
+              <span id="count"></span>
+              <div class="spacer"></div>
+              <button
+                id="flagged"
+                title="Jump to next blank or confidence below 90"
+              >
+                <i data-icon="flag"></i><span></span>
+              </button>
+            </div>
+            <div id="grid"><table aria-label="Extracted values"></table></div>
+            <div class="legend">
+              <span>Below 90 or blank</span><span>Reviewed</span>
+              <div class="spacer"></div>
+              <button id="undo" class="plain" disabled>
+                <i data-icon="undo"></i>Undo
+              </button>
+            </div>
+            <div id="editor">
+              <div class="row">
+                <h3 id="address">Cell</h3>
+                <span id="confidence"></span>
+                <div class="spacer"></div>
+                <button class="plain" id="prev" aria-label="Previous value">
+                  <i data-icon="left"></i>
+                </button>
+                <button class="plain" id="next" aria-label="Next value">
+                  <i data-icon="right"></i>
+                </button>
+              </div>
+              <div class="fields">
+                <div>
+                  <label for="crop">Source crop</label>
+                  <div class="cropbox"><canvas id="crop"></canvas></div>
+                </div>
+                <div>
+                  <label for="edit">Value</label>
+                  <form id="confirm">
+                    <input
+                      type="text"
+                      id="edit"
+                      autocomplete="off"
+                      placeholder="Enter value"
+                    /><button
+                      class="primary"
+                      title="Confirm &amp; advance (Enter)"
+                      aria-label="Confirm value"
+                    >
+                      <i data-icon="check"></i>
+                    </button>
+                  </form>
+                </div>
+              </div>
+              <div id="hint">
+                Edits apply immediately. Press Enter to confirm and advance.
+              </div>
+            </div>
+          </div>
+          <div id="empty" hidden>
+            No regions detected. Try a clearer crop, or turn on deskew and
+            reprocess.
+          </div>
+        </section>
+      </div>
+      <footer>
+        <span>Use synthetic forms or permitted public samples only.</span
+        ><span id="changes"></span>
+      </footer>
+    </main>
+    <dialog id="picker">
+      <div class="row">
+        <h2>Open image</h2>
+        <div class="spacer"></div>
+        <button class="plain close" aria-label="Close">
+          <i data-icon="close"></i>
+        </button>
+      </div>
+      <p>
+        Choose a non-sensitive synthetic form or a permitted public sample.
+        Images are processed by the local server.
+      </p>
+      <label id="drop"
+        ><i data-icon="upload"></i><strong>Drop an image or browse</strong>PNG
+        or JPEG · 8 MiB · 8 MP max<input
+          type="file"
+          accept="image/png,image/jpeg"
+          id="file"
+      /></label>
+    </dialog>
+    <dialog id="discard">
+      <h2>Replace this scan?</h2>
+      <p>
+        Your edits are held in this tab. Export them first if you want to keep
+        them.
+      </p>
+      <form method="dialog" class="row">
+        <button value="cancel">Cancel</button
+        ><button value="yes" class="primary">Replace scan</button>
+      </form>
+    </dialog>
+    <div id="busy" role="status"><span></span>Analyzing image…</div>
+  </body>
+</html>
